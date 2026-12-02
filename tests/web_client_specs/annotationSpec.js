@@ -1372,11 +1372,13 @@ girderTest.promise.done(function () {
 
                 $('.h-exclusive-groups').click();
                 expect(drawWidget._editOptions.exclusive_groups).toBe(true);
+                expect(drawWidget.viewer.annotationLayer.options('defaultBooleanOperation')).toBe('union');
                 var stored = JSON.parse(window.localStorage.getItem('histomicsui'));
                 expect(stored[drawWidget._localId].exclusive_groups).toBe(true);
 
                 $('.h-exclusive-groups').click();
                 expect(drawWidget._editOptions.exclusive_groups).toBe(false);
+                expect(drawWidget.viewer.annotationLayer.options('defaultBooleanOperation')).toBe(null);
 
                 $('.h-image-body').trigger($.Event('keydown', {key: 'x'}));
                 expect($('.h-exclusive-groups').hasClass('active')).toBe(true);
@@ -1427,7 +1429,7 @@ girderTest.promise.done(function () {
 
             function drawRectangle(x1, y1, x2, y2, op) {
                 var toggle;
-                var modifiers = {union: ['shift'], xor: ['shift', 'alt']}[op];
+                var modifiers = {union: ['shift'], xor: ['shift', 'alt'], plain: ['alt']}[op];
                 waitsFor(function () {
                     return $('.geojs-map.annotation-input').length > 0;
                 }, 'rectangle mode to be active');
@@ -1439,6 +1441,9 @@ girderTest.promise.done(function () {
                             button: 'left',
                             modifiers: modifiers
                         });
+                        if (op === 'plain') {
+                            return $('.geojs-map.annotation-union').length === 0;
+                        }
                         return $('.geojs-map.annotation-' + op).length > 0;
                     }, op + ' mode to be active');
                 }
@@ -1541,7 +1546,7 @@ girderTest.promise.done(function () {
             });
 
             it('cuts other groups only where an xor adds area', function () {
-                var countB, oldIds, rectA, totalA;
+                var areaB, countB, oldIds, rectA, totalA;
                 setGroup('exclusiveB');
                 runs(function () {
                     countB = groupElements('exclusiveB').length;
@@ -1552,9 +1557,10 @@ girderTest.promise.done(function () {
                 }, 'group B rectangle to be added for the xor');
                 runs(function () {
                     oldIds = drawWidget.collection.pluck('id');
+                    areaB = groupArea('exclusiveB');
                 });
                 setGroup('exclusiveA');
-                drawRectangle(660, 480, 760, 580);
+                drawRectangle(660, 480, 760, 580, 'plain');
                 waitsFor(function () {
                     rectA = groupElements('exclusiveA').filter(function (el) {
                         return oldIds.indexOf(el.id) < 0;
@@ -1562,6 +1568,8 @@ girderTest.promise.done(function () {
                     return rectA;
                 }, 'overlapping group A rectangle to be added');
                 runs(function () {
+                    // alt draws without cutting other groups
+                    expect(groupArea('exclusiveB')).toBe(areaB);
                     totalA = groupArea('exclusiveA');
                 });
                 setGroup('exclusiveB');
@@ -1573,6 +1581,30 @@ girderTest.promise.done(function () {
                     var lost = (totalA - groupArea('exclusiveA')) / elementArea(rectA);
                     expect(lost).toBeGreaterThan(0.2);
                     expect(lost).toBeLessThan(0.28);
+                });
+            });
+
+            it('cuts other groups on a draw with no modifier', function () {
+                var areaA;
+                setGroup('exclusiveA');
+                drawRectangle(780, 480, 840, 540);
+                waitsFor(function () {
+                    return groupElements('exclusiveA').filter(function (el) {
+                        return el.get('type') === 'rectangle';
+                    }).length === 1;
+                }, 'group A rectangle to be added with no modifier');
+                runs(function () {
+                    areaA = groupArea('exclusiveA');
+                });
+                setGroup('exclusiveB');
+                drawRectangle(800, 500, 850, 560);
+                waitsFor(function () {
+                    return groupArea('exclusiveA') < areaA;
+                }, 'a draw with no modifier to cut group A');
+                runs(function () {
+                    expect(groupElements('exclusiveA').filter(function (el) {
+                        return el.get('type') === 'rectangle';
+                    }).length).toBe(0);
                 });
             });
 

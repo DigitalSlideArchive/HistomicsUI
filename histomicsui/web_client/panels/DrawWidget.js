@@ -166,6 +166,16 @@ var DrawWidget = Panel.extend({
         return this;
     },
 
+    /**
+     * With exclusive groups on, a draw with no modifier is a union and alt
+     * alone is a plain draw.
+     */
+    _setDefaultBooleanOperation() {
+        if (this.viewer.annotationLayer) {
+            this.viewer.annotationLayer.options('defaultBooleanOperation', this._editOptions.exclusive_groups ? 'union' : null);
+        }
+    },
+
     _bindHUIModeChange() {
         if (this.viewer.annotationLayer && this.viewer.annotationLayer._boundHUIModeChange !== this) {
             this.viewer.annotationLayer._boundHUIModeChange = this;
@@ -741,6 +751,7 @@ var DrawWidget = Panel.extend({
         if (type) {
             this._bindHUIModeChange();
         }
+        this._setDefaultBooleanOperation();
         var $el;
         if (evt) {
             $el = this.$(evt.currentTarget);
@@ -1071,6 +1082,7 @@ var DrawWidget = Panel.extend({
     toggleExclusiveGroups() {
         const button = this.$('.h-exclusive-groups').toggleClass('active');
         this._saveEditOptions({exclusive_groups: button.hasClass('active')});
+        this._setDefaultBooleanOperation();
     },
 
     /**
