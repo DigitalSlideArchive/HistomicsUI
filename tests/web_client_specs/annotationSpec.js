@@ -1377,6 +1377,11 @@ girderTest.promise.done(function () {
 
                 $('.h-exclusive-groups').click();
                 expect(drawWidget._editOptions.exclusive_groups).toBe(false);
+
+                $('.h-image-body').trigger($.Event('keydown', {key: 'x'}));
+                expect($('.h-exclusive-groups').hasClass('active')).toBe(true);
+                $('.h-image-body').trigger($.Event('keydown', {key: 'x'}));
+                expect($('.h-exclusive-groups').hasClass('active')).toBe(false);
             });
 
             // shapes are drawn at x 400-850, y 300-600, clear of the earlier
