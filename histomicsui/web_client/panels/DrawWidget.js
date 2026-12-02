@@ -37,7 +37,7 @@ var DrawWidget = Panel.extend({
         'change .h-sort-mode': '_changeSortMode',
         'click .h-sort-order': '_toggleSortOrder',
         'change .h-brush-shape,.h-brush-size,.h-brush-screen': '_changeBrush',
-        'change .h-exclusive-groups': '_changeExclusiveGroups',
+        'click .h-exclusive-groups': '_toggleExclusiveGroups',
         'change .h-fixed-shape,.h-fixed-height,.h-fixed-width': '_changeShapeConstraint',
         'click .h-configure-style-group': '_styleGroupEditor',
         'mouseenter .h-element': '_highlightElement',
@@ -1066,10 +1066,11 @@ var DrawWidget = Panel.extend({
     },
 
     /**
-     * Store whether adding to a group removes the area from other groups.
+     * Toggle whether adding to a group removes the area from other groups.
      */
-    _changeExclusiveGroups() {
-        this._saveEditOptions({exclusive_groups: this.$('.h-exclusive-groups').is(':checked')});
+    _toggleExclusiveGroups() {
+        const button = this.$('.h-exclusive-groups').toggleClass('active');
+        this._saveEditOptions({exclusive_groups: button.hasClass('active')});
     },
 
     /**

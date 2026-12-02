@@ -1367,15 +1367,15 @@ girderTest.promise.done(function () {
         describe('Exclusive groups', function () {
             it('is off by default and is stored when toggled', function () {
                 var drawWidget = huiTest.app.bodyView.drawWidget;
-                expect($('.h-exclusive-groups').is(':checked')).toBe(false);
+                expect($('.h-exclusive-groups').hasClass('active')).toBe(false);
                 expect(drawWidget._editOptions.exclusive_groups).toBeFalsy();
 
-                $('.h-exclusive-groups').prop('checked', true).trigger('change');
+                $('.h-exclusive-groups').click();
                 expect(drawWidget._editOptions.exclusive_groups).toBe(true);
                 var stored = JSON.parse(window.localStorage.getItem('histomicsui'));
                 expect(stored[drawWidget._localId].exclusive_groups).toBe(true);
 
-                $('.h-exclusive-groups').prop('checked', false).trigger('change');
+                $('.h-exclusive-groups').click();
                 expect(drawWidget._editOptions.exclusive_groups).toBe(false);
             });
 
@@ -1455,7 +1455,7 @@ girderTest.promise.done(function () {
                 runs(function () {
                     drawWidget = huiTest.app.bodyView.drawWidget;
                     startIds = drawWidget.collection.pluck('id');
-                    $('.h-exclusive-groups').prop('checked', true).trigger('change');
+                    $('.h-exclusive-groups').click();
                     $('.h-draw[data-type="rectangle"]').click();
                 });
             });
@@ -1574,7 +1574,7 @@ girderTest.promise.done(function () {
             it('leaves other groups alone when turned off', function () {
                 var areaA, countB;
                 runs(function () {
-                    $('.h-exclusive-groups').prop('checked', false).trigger('change');
+                    $('.h-exclusive-groups').click();
                     countB = groupElements('exclusiveB').length;
                 });
                 setGroup('exclusiveA');
