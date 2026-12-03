@@ -808,7 +808,7 @@ girderTest.promise.done(function () {
                 }
 
                 openHotkeysDialog();
-                it('rebind draw rectangle to x', function () {
+                it('rebind draw rectangle to j', function () {
                     runs(function () {
                         expect($('.h-hotkey-row[data-action="draw.rectangle"] kbd').text()).toBe('R');
                         var enter = $.Event('keydown', {key: 'Enter'});
@@ -816,20 +816,20 @@ girderTest.promise.done(function () {
                         expect(enter.isDefaultPrevented()).toBe(true);
                         $('.h-hotkey-row[data-action="draw.rectangle"] .h-hotkey-change').click();
                         expect($('.h-hotkey-capturing').length).toBe(1);
-                        pressKey('x');
-                        expect($('.h-hotkey-row[data-action="draw.rectangle"] kbd').text()).toBe('X');
+                        pressKey('j');
+                        expect($('.h-hotkey-row[data-action="draw.rectangle"] kbd').text()).toBe('J');
                         expect($('.h-hotkey-row[data-action="draw.rectangle"] .h-hotkey-source').text()).toBe('custom');
                         $('.h-submit').click();
                     });
                     girderTest.waitForLoad();
                     runs(function () {
-                        $('.h-image-body').trigger($.Event('keydown', {key: 'x'}));
+                        $('.h-image-body').trigger($.Event('keydown', {key: 'j'}));
                         expect($('.h-draw.active').attr('data-type')).toBe('rectangle');
-                        $('.h-image-body').trigger($.Event('keydown', {key: 'x'}));
+                        $('.h-image-body').trigger($.Event('keydown', {key: 'j'}));
                         expect($('.h-draw.active').length).toBe(0);
                         $('.h-image-body').trigger($.Event('keydown', {key: 'r'}));
                         expect($('.h-draw.active').length).toBe(0);
-                        expect($('button.h-draw[data-type="rectangle"]').attr('title')).toBe('Draw a new rectangle (keyboard shortcut: X)');
+                        expect($('button.h-draw[data-type="rectangle"]').attr('title')).toBe('Draw a new rectangle (keyboard shortcut: J)');
                     });
                     var userConfig;
                     runs(function () {
@@ -843,7 +843,7 @@ girderTest.promise.done(function () {
                         return userConfig !== undefined;
                     }, 'user config to load');
                     runs(function () {
-                        expect(userConfig.hotkeys).toEqual([{action: 'draw.rectangle', key: 'x'}]);
+                        expect(userConfig.hotkeys).toEqual([{action: 'draw.rectangle', key: 'j'}]);
                     });
                 });
                 openHotkeysDialog();
@@ -855,8 +855,8 @@ girderTest.promise.done(function () {
                         $('.h-hotkey-row[data-action="layer.20"] .h-hotkey-clear').click();
                         expect($('.h-hotkeys-list').scrollTop()).toBe(200);
                         $('.h-hotkey-row[data-action="layer.20"] .h-hotkey-change').click();
-                        pressKey('x');
-                        expect($('.h-hotkeys-message').text()).toBe('X was removed from "Draw a rectangle".');
+                        pressKey('j');
+                        expect($('.h-hotkeys-message').text()).toBe('J was removed from "Draw a rectangle".');
                         expect($('.modal-footer')[0].getBoundingClientRect().bottom).not.toBeGreaterThan(window.innerHeight);
                         $('.h-hotkeys-reset-all').click();
                         expect($('.h-hotkey-row[data-action="draw.rectangle"] kbd').text()).toBe('R');
