@@ -459,7 +459,7 @@ var DrawWidget = Panel.extend({
         }
         const oldids = {};
         const geojson = {type: 'FeatureCollection', features: []};
-        const exclusive = ['union', 'xor'].includes(op) && this._editOptions.exclusive_groups;
+        const exclusive = ['union', 'xor', 'difference'].includes(op) && this._editOptions.exclusive_groups;
         const otherGroups = [];
         near.forEach((n) => n.found.forEach((element) => {
             // filter to match current style group
@@ -479,7 +479,10 @@ var DrawWidget = Panel.extend({
         }
         this.viewer.annotationLayer.removeAllAnnotations(undefined, false);
         this.viewer.annotationLayer.geojson(geojson);
-        if (op !== 'cut') {
+        if (op === 'difference' && !geojson.features.length) {
+            // nothing in the current group to subtract from; only other
+            // groups (if exclusive) are affected
+        } else if (op !== 'cut') {
             const opts = {
                 correspond: {},
                 keepAnnotations: 'exact',
@@ -495,9 +498,12 @@ var DrawWidget = Panel.extend({
             this.viewer.annotationLayer.cutOperation(annotations[0]);
         }
         const newAnnot = this.viewer.annotationLayer.annotations();
-        // other groups lose the part of the drawn shape now in this group
+        // other groups lose the part of the drawn shape now in this group,
+        // or, for a difference, the whole drawn shape
         let cutArea = [];
-        if (otherGroups.length) {
+        if (otherGroups.length && op === 'difference') {
+            cutArea = polylist;
+        } else if (otherGroups.length) {
             cutArea = geo.util.polyops.intersect(this.viewer.annotationLayer, polylist, {
                 style: 'flat-listlist',
                 pixelTolerance: this._pixelTolerance()
@@ -1053,6 +1059,42 @@ var DrawWidget = Panel.extend({
             }
         });
         content.collapse('toggle');
+        if (isCollapsed) {
+            // Position the dropdown directly below the button group that
+            // opened it with its right edge aligned to the group, clamped
+            // horizontally so it stays entirely within the toolbar (and
+            // therefore within the panel).
+            const tools = $(e.target).closest('.h-draw-tools');
+            const group = $(e.target).closest('.btn-group');
+            const pos = group.position();
+            const maxLeft = Math.max(0, tools.innerWidth() - content.outerWidth());
+            const left = pos.left + group.outerWidth() - content.outerWidth();
+            let top = pos.top + group.outerHeight();
+            // The dropdown is absolutely positioned, so it doesn't add to the
+            // panel's height.  If the panel is short (e.g., no elements), a
+            // dropdown below the buttons could be clipped by the scrolling
+            // panel group.  In that case, show it above the button group
+            // instead (keeping the button that opened it uncovered), or, if
+            // that doesn't fit either, shift it up as little as possible.
+            // Use scrollHeight since the collapse animation starts at zero
+            // height.
+            const height = content[0].scrollHeight + content.outerHeight() - content.innerHeight();
+            const container = this.$el.closest('.s-panel-group');
+            const limitTop = container.length ? container.offset().top : 0;
+            const limitBottom = container.length ? limitTop + container[0].clientHeight : $(window).height();
+            const toolsTop = tools.offset().top;
+            if (toolsTop + top + height > limitBottom) {
+                if (toolsTop + pos.top - height >= limitTop) {
+                    top = pos.top - height;
+                } else {
+                    top = Math.max(limitBottom - height, limitTop) - toolsTop;
+                }
+            }
+            content.css({
+                left: Math.min(Math.max(left, 0), maxLeft) + 'px',
+                top: top + 'px'
+            });
+        }
         $(e.target).find('.icon-down-open,.icon-up-open').removeClass(
             isCollapsed ? 'icon-down-open' : 'icon-up-open').addClass(
             isCollapsed ? 'icon-up-open' : 'icon-down-open');
