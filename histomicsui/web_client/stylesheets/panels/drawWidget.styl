@@ -38,6 +38,14 @@
 
 .h-draw-widget
   .h-draw-tools
+    // Dropdown contents are positioned relative to the whole toolbar rather
+    // than their button group so they can be placed below their button
+    // without being clipped by the panel edge (see _dropdownControlClick).
+    position relative
+
+    > .btn-group
+      position static
+
     .btn-group-sm>.btn
       padding-left 3px
       padding-right 7px
@@ -157,9 +165,13 @@
     background white
     border 2px solid black
     border-radius 5px
-    right 0
-    top 30px
+    left 0
+    top 100%
+    z-index 10
     padding 5px 10px
+
+    &.collapsing
+      transition-duration 0.1s
 
     .form-group
       margin-bottom 0
@@ -182,8 +194,7 @@
 
   .h-fixed-shape-controls
     @extend .h-brush-controls
-    z-index 10
-    padding 0 25%
+    padding 0 25px
 
   .h-fixed-shape-form-group
     height 100%

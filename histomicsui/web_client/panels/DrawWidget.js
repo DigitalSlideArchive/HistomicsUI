@@ -10,6 +10,7 @@ import convertAnnotation from '@girder/large_image_annotation/annotations/geojs/
 import convertRectangle from '@girder/large_image_annotation/annotations/geometry/rectangle';
 import convertEllipse from '@girder/large_image_annotation/annotations/geometry/ellipse';
 import convertCircle from '@girder/large_image_annotation/annotations/geometry/circle';
+import {geometryKeys} from '@girder/large_image_annotation/annotations/geometry';
 
 import StyleCollection from '../collections/StyleCollection';
 import StyleModel from '../models/StyleModel';
@@ -36,6 +37,7 @@ var DrawWidget = Panel.extend({
         'change .h-sort-mode': '_changeSortMode',
         'click .h-sort-order': '_toggleSortOrder',
         'change .h-brush-shape,.h-brush-size,.h-brush-screen': '_changeBrush',
+        'click .h-exclusive-groups': 'toggleExclusiveGroups',
         'change .h-fixed-shape,.h-fixed-height,.h-fixed-width': '_changeShapeConstraint',
         'click .h-configure-style-group': '_styleGroupEditor',
         'mouseenter .h-element': '_highlightElement',
@@ -162,6 +164,16 @@ var DrawWidget = Panel.extend({
         this._bindHUIModeChange();
         this._updateConstraintValueInputs();
         return this;
+    },
+
+    /**
+     * With exclusive groups on, a draw with no modifier is a union and alt
+     * alone is a plain draw.
+     */
+    _setDefaultBooleanOperation() {
+        if (this.viewer.annotationLayer) {
+            this.viewer.annotationLayer.options('defaultBooleanOperation', this._editOptions.exclusive_groups ? 'union' : null);
+        }
     },
 
     _bindHUIModeChange() {
@@ -447,21 +459,30 @@ var DrawWidget = Panel.extend({
         }
         const oldids = {};
         const geojson = {type: 'FeatureCollection', features: []};
+        const exclusive = ['union', 'xor', 'difference'].includes(op) && this._editOptions.exclusive_groups;
+        const otherGroups = [];
         near.forEach((n) => n.found.forEach((element) => {
             // filter to match current style group
             if (element.properties.element && element.properties.element.group !== this._style.get('group')) {
+                if (exclusive) {
+                    otherGroups.push(element);
+                    oldids[element.id] = true;
+                }
                 return;
             }
             element.properties.annotationId = element.properties.annotation.id;
             geojson.features.push(element);
             oldids[element.id] = true;
         }));
-        if (!geojson.features.length && polylist.length < 2) {
+        if (!geojson.features.length && !otherGroups.length && polylist.length < 2) {
             return false;
         }
         this.viewer.annotationLayer.removeAllAnnotations(undefined, false);
         this.viewer.annotationLayer.geojson(geojson);
-        if (op !== 'cut') {
+        if (op === 'difference' && !geojson.features.length) {
+            // nothing in the current group to subtract from; only other
+            // groups (if exclusive) are affected
+        } else if (op !== 'cut') {
             const opts = {
                 correspond: {},
                 keepAnnotations: 'exact',
@@ -477,6 +498,17 @@ var DrawWidget = Panel.extend({
             this.viewer.annotationLayer.cutOperation(annotations[0]);
         }
         const newAnnot = this.viewer.annotationLayer.annotations();
+        // other groups lose the part of the drawn shape now in this group,
+        // or, for a difference, the whole drawn shape
+        let cutArea = [];
+        if (otherGroups.length && op === 'difference') {
+            cutArea = polylist;
+        } else if (otherGroups.length) {
+            cutArea = geo.util.polyops.intersect(this.viewer.annotationLayer, polylist, {
+                style: 'flat-listlist',
+                pixelTolerance: this._pixelTolerance()
+            });
+        }
 
         this.viewer.annotationLayer.removeAllAnnotations(undefined, false);
         const elements = newAnnot.map((annot) => {
@@ -486,10 +518,11 @@ var DrawWidget = Panel.extend({
             }
             return result;
         }).filter((annot) => !annot.points || annot.points.length);
+        const cutElements = this._cutElements(otherGroups, cutArea);
         if (this.parentView.annotationSelector) {
             this.annotation._inBooleanOp = true;
         }
-        Object.keys(oldids).forEach((id) => this.deleteElement(undefined, id, {delaySave: elements.length}));
+        Object.keys(oldids).forEach((id) => this.deleteElement(undefined, id, {delaySave: elements.length + cutElements.length}));
         this.addElements(
             _.map(elements, (el) => {
                 el = _.extend(el, _.omit(this._style.toJSON(), 'id'));
@@ -497,13 +530,46 @@ var DrawWidget = Panel.extend({
                     delete el.group;
                 }
                 return el;
-            })
+            }).concat(cutElements)
         );
         if (this.parentView.annotationSelector) {
             delete this.annotation._inBooleanOp;
             this.parentView.annotationSelector._saveAnnotation(this.annotation);
         }
         return true;
+    },
+
+    /**
+     * Remove an area from elements, keeping each element's own group, label,
+     * and style.
+     *
+     * @param {object[]} features GeoJSON features of the elements to cut.
+     * @param {geo.polygonList} polylist The area to remove.
+     * @returns {object[]} The remaining parts as new elements.
+     */
+    _cutElements(features, polylist) {
+        const layer = this.viewer.annotationLayer;
+        const omitKeys = ['id', 'type'].concat(geometryKeys);
+        const results = [];
+        features.forEach((feature) => {
+            layer.removeAllAnnotations(undefined, false);
+            layer.geojson({type: 'FeatureCollection', features: [feature]});
+            const remaining = geo.util.polyops.difference(layer, polylist, {
+                style: 'flat-listlist',
+                pixelTolerance: this._pixelTolerance()
+            });
+            layer.removeAllAnnotations(undefined, false);
+            layer.fromPolygonList(remaining, {});
+            const props = _.omit(this.collection.get(feature.id).toJSON(), omitKeys);
+            layer.annotations().forEach((annot) => {
+                const element = convertAnnotation(annot);
+                if (!element.points || element.points.length) {
+                    results.push(_.extend(element, props, {id: this.viewer._guid()}));
+                }
+            });
+        });
+        layer.removeAllAnnotations(undefined, false);
+        return results;
     },
 
     /**
@@ -691,6 +757,7 @@ var DrawWidget = Panel.extend({
         if (type) {
             this._bindHUIModeChange();
         }
+        this._setDefaultBooleanOperation();
         var $el;
         if (evt) {
             $el = this.$(evt.currentTarget);
@@ -992,6 +1059,42 @@ var DrawWidget = Panel.extend({
             }
         });
         content.collapse('toggle');
+        if (isCollapsed) {
+            // Position the dropdown directly below the button group that
+            // opened it with its right edge aligned to the group, clamped
+            // horizontally so it stays entirely within the toolbar (and
+            // therefore within the panel).
+            const tools = $(e.target).closest('.h-draw-tools');
+            const group = $(e.target).closest('.btn-group');
+            const pos = group.position();
+            const maxLeft = Math.max(0, tools.innerWidth() - content.outerWidth());
+            const left = pos.left + group.outerWidth() - content.outerWidth();
+            let top = pos.top + group.outerHeight();
+            // The dropdown is absolutely positioned, so it doesn't add to the
+            // panel's height.  If the panel is short (e.g., no elements), a
+            // dropdown below the buttons could be clipped by the scrolling
+            // panel group.  In that case, show it above the button group
+            // instead (keeping the button that opened it uncovered), or, if
+            // that doesn't fit either, shift it up as little as possible.
+            // Use scrollHeight since the collapse animation starts at zero
+            // height.
+            const height = content[0].scrollHeight + content.outerHeight() - content.innerHeight();
+            const container = this.$el.closest('.s-panel-group');
+            const limitTop = container.length ? container.offset().top : 0;
+            const limitBottom = container.length ? limitTop + container[0].clientHeight : $(window).height();
+            const toolsTop = tools.offset().top;
+            if (toolsTop + top + height > limitBottom) {
+                if (toolsTop + pos.top - height >= limitTop) {
+                    top = pos.top - height;
+                } else {
+                    top = Math.max(limitBottom - height, limitTop) - toolsTop;
+                }
+            }
+            content.css({
+                left: Math.min(Math.max(left, 0), maxLeft) + 'px',
+                top: top + 'px'
+            });
+        }
         $(e.target).find('.icon-down-open,.icon-up-open').removeClass(
             isCollapsed ? 'icon-down-open' : 'icon-up-open').addClass(
             isCollapsed ? 'icon-up-open' : 'icon-down-open');
@@ -1013,6 +1116,15 @@ var DrawWidget = Panel.extend({
         if (this._drawingType === 'brush') {
             this.drawElement(undefined, 'brush', true);
         }
+    },
+
+    /**
+     * Toggle whether adding to a group removes the area from other groups.
+     */
+    toggleExclusiveGroups() {
+        const button = this.$('.h-exclusive-groups').toggleClass('active');
+        this._saveEditOptions({exclusive_groups: button.hasClass('active')});
+        this._setDefaultBooleanOperation();
     },
 
     /**

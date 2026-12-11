@@ -89,7 +89,8 @@ const hotkeyActions = [
     {id: 'brush.smaller', category: 'Drawing', label: 'Decrease brush size', keys: ['[']},
     {id: 'brush.larger', category: 'Drawing', label: 'Increase brush size', keys: [']']},
     {id: 'group.previous', category: 'Drawing', label: 'Previous style group', keys: ['q']},
-    {id: 'group.next', category: 'Drawing', label: 'Next style group', keys: ['w']}
+    {id: 'group.next', category: 'Drawing', label: 'Next style group', keys: ['w']},
+    {id: 'group.exclusive', category: 'Drawing', label: 'Toggle exclusive groups', keys: ['x']}
 ];
 // ctrl+1 ... ctrl+0 toggle layers 1-10; ctrl+alt+1 ... ctrl+alt+0 layers 11-20
 for (let idx = 0; idx < 20; idx += 1) {

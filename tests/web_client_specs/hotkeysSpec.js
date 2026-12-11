@@ -60,13 +60,13 @@ girderTest.promise.done(function () {
                 var r = hotkeys.resolveHotkeys({
                     config: [
                         {key: 't', action: 'group', param: 'tumor'},
-                        {key: 'x', action: 'group', param: 'stroma', ctrl: true},
+                        {key: 'j', action: 'group', param: 'stroma', ctrl: true},
                         {key: 'z', action: 'unknown'}
                     ]
                 });
                 expect(hotkeys.actionForEvent(r, ev('t'))).toEqual({action: 'group', param: 'tumor'});
-                expect(hotkeys.actionForEvent(r, ev('x'))).toBe(null);
-                expect(hotkeys.actionForEvent(r, ev('x', {ctrlKey: true}))).toEqual({action: 'group', param: 'stroma'});
+                expect(hotkeys.actionForEvent(r, ev('j'))).toBe(null);
+                expect(hotkeys.actionForEvent(r, ev('j', {ctrlKey: true}))).toEqual({action: 'group', param: 'stroma'});
                 expect(r.bindings.unknown).toBe(undefined);
             });
             it('lets config keys take keys from the defaults', function () {
@@ -78,12 +78,12 @@ girderTest.promise.done(function () {
                 var r = hotkeys.resolveHotkeys({
                     config: [{key: 'r', action: 'draw.rectangle'}, {key: 't', action: 'group', param: 'A'}],
                     user: [
-                        {key: 'x', action: 'draw.rectangle'},
+                        {key: 'j', action: 'draw.rectangle'},
                         {key: null, action: 'draw.point'},
                         {key: 't', action: 'draw.line'}
                     ]
                 });
-                expect(hotkeys.actionForEvent(r, ev('x'))).toEqual({action: 'draw.rectangle'});
+                expect(hotkeys.actionForEvent(r, ev('j'))).toEqual({action: 'draw.rectangle'});
                 expect(hotkeys.actionForEvent(r, ev('r'))).toBe(null);
                 expect(hotkeys.actionForEvent(r, ev('o'))).toBe(null);
                 expect(hotkeys.actionForEvent(r, ev('t'))).toEqual({action: 'draw.line'});
