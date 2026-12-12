@@ -97,13 +97,13 @@ test.describe('Hotkeys module', () => {
             r = hotkeys.resolveHotkeys({
                 config: [
                     {key: 't', action: 'group', param: 'tumor'},
-                    {key: 'x', action: 'group', param: 'stroma', ctrl: true},
+                    {key: 'j', action: 'group', param: 'stroma', ctrl: true},
                     {key: 'z', action: 'unknown'}
                 ]
             });
             check('config t', hotkeys.actionForEvent(r, ev('t')), {action: 'group', param: 'tumor'});
-            check('config x', hotkeys.actionForEvent(r, ev('x')), null);
-            check('config ctrl+x', hotkeys.actionForEvent(r, ev('x', {ctrlKey: true})), {action: 'group', param: 'stroma'});
+            check('config j', hotkeys.actionForEvent(r, ev('j')), null);
+            check('config ctrl+j', hotkeys.actionForEvent(r, ev('j', {ctrlKey: true})), {action: 'group', param: 'stroma'});
             check('config unknown binding', r.bindings.unknown, undefined);
 
             // lets config keys take keys from the defaults
@@ -115,12 +115,12 @@ test.describe('Hotkeys module', () => {
             r = hotkeys.resolveHotkeys({
                 config: [{key: 'r', action: 'draw.rectangle'}, {key: 't', action: 'group', param: 'A'}],
                 user: [
-                    {key: 'x', action: 'draw.rectangle'},
+                    {key: 'j', action: 'draw.rectangle'},
                     {key: null, action: 'draw.point'},
                     {key: 't', action: 'draw.line'}
                 ]
             });
-            check('user x', hotkeys.actionForEvent(r, ev('x')), {action: 'draw.rectangle'});
+            check('user j', hotkeys.actionForEvent(r, ev('j')), {action: 'draw.rectangle'});
             check('user r', hotkeys.actionForEvent(r, ev('r')), null);
             check('user o', hotkeys.actionForEvent(r, ev('o')), null);
             check('user t', hotkeys.actionForEvent(r, ev('t')), {action: 'draw.line'});

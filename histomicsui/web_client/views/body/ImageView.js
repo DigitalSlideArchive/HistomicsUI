@@ -1282,6 +1282,11 @@ var ImageView = View.extend({
                     this.drawWidget.setToNextStyleGroup();
                 }
                 break;
+            case 'group.exclusive':
+                if (this.activeAnnotation) {
+                    this.drawWidget.toggleExclusiveGroups();
+                }
+                break;
             case 'draw.finish':
                 {
                     const drawingType = this.drawWidget && this.drawWidget._drawingType;

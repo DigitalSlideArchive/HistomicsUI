@@ -142,6 +142,81 @@ const openHotkeysDialog = async (page: Page) => {
 
 const hotkeyRow = (page: Page, action: string) => page.locator(`.h-hotkey-row[data-action="${action}"]`);
 
+/* Helpers for the exclusive groups test. */
+
+const exclusiveButton = (page: Page) => page.locator('.h-exclusive-groups');
+
+const editOption = (page: Page, key: string) => evalApp(page, (app, key: string) => app.bodyView.drawWidget._editOptions[key], key);
+
+const defaultBooleanOperation = (page: Page) => evalApp(page, (app) => app.bodyView.viewerWidget.annotationLayer.options('defaultBooleanOperation'));
+
+/* Summarize the elements of the active annotation in a style group: their
+ * count, total area, types, and ids. */
+const groupInfo = (page: Page, group: string) => evalApp(page, (app, group: string) => {
+    const ringArea = (pts: number[][]) => {
+        let sum = 0;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+            sum += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+        }
+        return Math.abs(sum) / 2;
+    };
+    const elementArea = (el: any) => {
+        if (el.get('type') === 'rectangle') {
+            return el.get('width') * el.get('height');
+        }
+        let area = ringArea(el.get('points'));
+        (el.get('holes') || []).forEach((hole: number[][]) => {
+            area -= ringArea(hole);
+        });
+        return area;
+    };
+    const els = app.bodyView.drawWidget.collection.filter((el: any) => el.get('group') === group);
+    return {
+        count: els.length,
+        area: els.reduce((total: number, el: any) => total + elementArea(el), 0),
+        types: els.map((el: any) => el.get('type')) as string[],
+        ids: els.map((el: any) => el.id) as string[]
+    };
+}, group);
+
+const groupCount = async (page: Page, group: string) => (await groupInfo(page, group)).count;
+
+const groupArea = async (page: Page, group: string) => (await groupInfo(page, group)).area;
+
+const rectangleCount = async (page: Page, group: string) => (await groupInfo(page, group)).types.filter((type) => type === 'rectangle').length;
+
+/* Select a style group, or the default group if none is given. */
+const setGroup = (page: Page, group?: string) => evalApp(page, (app, group?: string) => {
+    app.bodyView.drawWidget._setStyleGroup({id: group || app.bodyView._defaultGroup});
+}, group);
+
+const modifiersFor: Record<string, string> = {union: 'shift', xor: 'shift alt', plain: 'alt'};
+
+/* Draw a rectangle from (x1, y1) to (x2, y2) in map coordinates.  `op` is
+ * 'union' or 'xor' to hold the modifiers for that boolean operation, or
+ * 'plain' to hold alt, which draws without exclusive groups. */
+const drawRectangle = async (page: Page, x1: number, y1: number, x2: number, y2: number, op?: string) => {
+    await waitForDrawMode(page);
+    if (op) {
+        const modifiers = modifiersFor[op];
+        // move the mouse with the modifiers held until the mode is shown
+        let toggle = 0;
+        await expect.poll(async () => {
+            toggle = toggle ? 0 : 1;
+            await simulateMapEvent(page, 'mousemove', {map: {x: x1 - 10 + toggle, y: y1}, button: 'left', modifiers});
+            if (op === 'plain') {
+                return await page.locator('.geojs-map.annotation-union').count() === 0;
+            }
+            return await page.locator(`.geojs-map.annotation-${op}`).count() > 0;
+        }, {message: `${op} mode to be active`}).toBe(true);
+        await clickMap(page, x1, y1, modifiers);
+    } else {
+        await clickMap(page, x1, y1);
+    }
+    await clickMap(page, x2, y2);
+    await waitForIdlePage(page);
+};
+
 test.describe('Draw panel', () => {
     setupServer();
 
@@ -406,7 +481,7 @@ test.describe('Draw panel', () => {
             }
         });
 
-        await test.step('rebind draw rectangle to x', async () => {
+        await test.step('rebind draw rectangle to j', async () => {
             await openHotkeysDialog(page);
             await expect(hotkeyRow(page, 'draw.rectangle').locator('kbd')).toHaveText('R');
             // Enter in the filter must not submit the form
@@ -421,16 +496,16 @@ test.describe('Draw panel', () => {
             await hotkeyRow(page, 'draw.rectangle').locator('.h-hotkey-change').click();
             await expect(page.locator('.h-hotkey-capturing')).toHaveCount(1);
             // the dialog listens with a native capture listener
-            await page.keyboard.press('x');
-            await expect(hotkeyRow(page, 'draw.rectangle').locator('kbd')).toHaveText('X');
+            await page.keyboard.press('j');
+            await expect(hotkeyRow(page, 'draw.rectangle').locator('kbd')).toHaveText('J');
             await expect(hotkeyRow(page, 'draw.rectangle').locator('.h-hotkey-source')).toHaveText('custom');
             await page.locator('#g-dialog-container .h-submit').click();
             await waitForIdlePage(page);
 
-            await expect(page.locator('button.h-draw[data-type="rectangle"]')).toHaveAttribute('title', 'Draw a new rectangle (keyboard shortcut: X)');
-            await pressOnImage(page, 'x');
+            await expect(page.locator('button.h-draw[data-type="rectangle"]')).toHaveAttribute('title', 'Draw a new rectangle (keyboard shortcut: J)');
+            await pressOnImage(page, 'j');
             await expect(activeDrawButton(page)).toHaveAttribute('data-type', 'rectangle');
-            await pressOnImage(page, 'x');
+            await pressOnImage(page, 'j');
             await expect(activeDrawButton(page)).toHaveCount(0);
             await pressOnImage(page, 'r');
             await expect(activeDrawButton(page)).toHaveCount(0);
@@ -440,7 +515,7 @@ test.describe('Draw panel', () => {
                 return window.girder.auth.getCurrentUser().id;
             });
             const userConfig = await pageRest(page, {url: `user/${userId}/yaml_config/.histomicsui_user_config.yaml`}) as any;
-            expect(userConfig.hotkeys).toEqual([{action: 'draw.rectangle', key: 'x'}]);
+            expect(userConfig.hotkeys).toEqual([{action: 'draw.rectangle', key: 'j'}]);
         });
 
         await test.step('reset all keyboard shortcuts', async () => {
@@ -460,8 +535,8 @@ test.describe('Draw panel', () => {
                 app.$('.h-hotkey-row[data-action="layer.20"] .h-hotkey-change').click();
             });
             await expect(page.locator('.h-hotkey-capturing')).toHaveCount(1);
-            await page.keyboard.press('x');
-            await expect(page.locator('.h-hotkeys-message')).toHaveText('X was removed from "Draw a rectangle".');
+            await page.keyboard.press('j');
+            await expect(page.locator('.h-hotkeys-message')).toHaveText('J was removed from "Draw a rectangle".');
             const footerBottom = await page.locator('.modal-footer').evaluate((node) => node.getBoundingClientRect().bottom);
             const innerHeight = await page.evaluate(() => window.innerHeight);
             expect(footerBottom).not.toBeGreaterThan(innerHeight);
@@ -475,6 +550,143 @@ test.describe('Draw panel', () => {
             await expect(activeDrawButton(page)).toHaveAttribute('data-type', 'rectangle');
             await pressOnImage(page, 'r');
             await expect(activeDrawButton(page)).toHaveCount(0);
+        });
+    });
+
+    test('exclusive groups', async ({page}) => {
+        await gotoHistomics(page);
+        await huiLogin(page);
+        await openImage(page, 'image');
+        await createAnnotation(page, 'drawn 4');
+
+        await test.step('is off by default and is stored when toggled', async () => {
+            await expect(exclusiveButton(page)).not.toHaveClass(/\bactive\b/);
+            expect(await editOption(page, 'exclusive_groups')).toBeFalsy();
+
+            await exclusiveButton(page).click();
+            await expect(exclusiveButton(page)).toHaveClass(/\bactive\b/);
+            expect(await editOption(page, 'exclusive_groups')).toBe(true);
+            expect(await defaultBooleanOperation(page)).toBe('union');
+            const stored = await evalApp(page, (app) => {
+                return JSON.parse(window.localStorage.getItem('histomicsui') || '{}')[app.bodyView.drawWidget._localId];
+            });
+            expect(stored.exclusive_groups).toBe(true);
+
+            await exclusiveButton(page).click();
+            await expect(exclusiveButton(page)).not.toHaveClass(/\bactive\b/);
+            expect(await editOption(page, 'exclusive_groups')).toBe(false);
+            expect(await defaultBooleanOperation(page)).toBe(null);
+
+            await pressOnImage(page, 'x');
+            await expect(exclusiveButton(page)).toHaveClass(/\bactive\b/);
+            await pressOnImage(page, 'x');
+            await expect(exclusiveButton(page)).not.toHaveClass(/\bactive\b/);
+        });
+
+        await test.step('turn on exclusive groups and select the rectangle tool', async () => {
+            await exclusiveButton(page).click();
+            await expect(exclusiveButton(page)).toHaveClass(/\bactive\b/);
+            await page.locator('.h-draw[data-type="rectangle"]').click();
+            await waitForDrawMode(page);
+        });
+
+        await test.step('cuts the other group on a union', async () => {
+            await setGroup(page, 'exclusiveA');
+            await drawRectangle(page, 200, 150, 300, 250);
+            await expect.poll(() => groupCount(page, 'exclusiveA'), {message: 'group A rectangle to be added'}).toBe(1);
+            const areaA = await groupArea(page, 'exclusiveA');
+            await setGroup(page, 'exclusiveB');
+            await drawRectangle(page, 250, 200, 350, 300, 'union');
+            await expect.poll(() => groupCount(page, 'exclusiveB'), {message: 'group B shape to be added'}).toBe(1);
+            const cut = await groupInfo(page, 'exclusiveA');
+            expect(cut.count).toBe(1);
+            expect(cut.types).toEqual(['polyline']);
+            // a quarter of the rectangle is covered
+            expect(cut.area / areaA).toBeGreaterThan(0.7);
+            expect(cut.area / areaA).toBeLessThan(0.8);
+        });
+
+        await test.step('removes a fully covered element of the other group', async () => {
+            await setGroup(page, 'exclusiveA');
+            await drawRectangle(page, 400, 150, 420, 170);
+            await expect.poll(() => groupCount(page, 'exclusiveA'), {message: 'second group A rectangle to be added'}).toBe(2);
+            await setGroup(page, 'exclusiveB');
+            await drawRectangle(page, 380, 130, 440, 190, 'union');
+            await expect.poll(() => groupCount(page, 'exclusiveB'), {message: 'second group B shape to be added'}).toBe(2);
+            expect(await groupCount(page, 'exclusiveA')).toBe(1);
+        });
+
+        await test.step('cuts other groups with the brush, including from no group', async () => {
+            await setGroup(page, 'exclusiveA');
+            await drawRectangle(page, 200, 350, 300, 450);
+            await expect.poll(() => groupCount(page, 'exclusiveA'), {message: 'group A rectangle to be added for the brush'}).toBe(2);
+            const areaA = await groupArea(page, 'exclusiveA');
+            await setGroup(page);
+            await page.locator('.h-draw[data-type="brush"]').click();
+            const brushReady = (app: any) => app.bodyView.viewerWidget.annotationLayer.annotations().length === 1;
+            await waitForAppCondition(page, brushReady, undefined, 'brush mode to activate');
+            await simulateMapEvent(page, 'mousemove', {map: {x: 245, y: 400}});
+            await simulateMapEvent(page, 'mousemove', {map: {x: 250, y: 400}});
+            await clickMap(page, 250, 400);
+            await expect.poll(() => groupArea(page, 'exclusiveA'), {message: 'brush to cut the group A rectangle'}).toBeLessThan(areaA);
+            await waitForIdlePage(page);
+            for (const type of (await groupInfo(page, 'exclusiveA')).types) {
+                expect(type).toBe('polyline');
+            }
+            await page.locator('.h-draw[data-type="rectangle"]').click();
+            await waitForDrawMode(page);
+        });
+
+        await test.step('cuts other groups only where an xor adds area', async () => {
+            await setGroup(page, 'exclusiveB');
+            const countB = await groupCount(page, 'exclusiveB');
+            await drawRectangle(page, 400, 330, 480, 430);
+            await expect.poll(() => groupCount(page, 'exclusiveB'), {message: 'group B rectangle to be added for the xor'}).toBe(countB + 1);
+            const oldIds = await evalApp(page, (app) => app.bodyView.drawWidget.collection.pluck('id') as string[]);
+            const areaB = await groupArea(page, 'exclusiveB');
+            await setGroup(page, 'exclusiveA');
+            await drawRectangle(page, 460, 330, 560, 430, 'plain');
+            await expect.poll(async () => (await groupInfo(page, 'exclusiveA')).ids.filter((id) => !oldIds.includes(id)).length, {message: 'overlapping group A rectangle to be added'}).toBe(1);
+            // alt draws without cutting other groups
+            expect(await groupArea(page, 'exclusiveB')).toBe(areaB);
+            const rectAId = (await groupInfo(page, 'exclusiveA')).ids.filter((id) => !oldIds.includes(id))[0];
+            const rectAArea = await evalApp(page, (app, id: string) => {
+                const el = app.bodyView.drawWidget.collection.get(id);
+                return el.get('width') * el.get('height');
+            }, rectAId);
+            const totalA = await groupArea(page, 'exclusiveA');
+            await setGroup(page, 'exclusiveB');
+            await drawRectangle(page, 440, 350, 520, 410, 'xor');
+            await expect.poll(() => groupArea(page, 'exclusiveA'), {message: 'xor to cut the group A rectangle'}).toBeLessThan(totalA);
+            const lost = (totalA - await groupArea(page, 'exclusiveA')) / rectAArea;
+            expect(lost).toBeGreaterThan(0.2);
+            expect(lost).toBeLessThan(0.28);
+        });
+
+        await test.step('cuts other groups on a draw with no modifier', async () => {
+            await setGroup(page, 'exclusiveA');
+            await drawRectangle(page, 580, 330, 640, 390);
+            await expect.poll(() => rectangleCount(page, 'exclusiveA'), {message: 'group A rectangle to be added with no modifier'}).toBe(1);
+            const areaA = await groupArea(page, 'exclusiveA');
+            await setGroup(page, 'exclusiveB');
+            await drawRectangle(page, 600, 350, 650, 410);
+            await expect.poll(() => groupArea(page, 'exclusiveA'), {message: 'a draw with no modifier to cut group A'}).toBeLessThan(areaA);
+            expect(await rectangleCount(page, 'exclusiveA')).toBe(0);
+        });
+
+        await test.step('leaves other groups alone when turned off', async () => {
+            await exclusiveButton(page).click();
+            await expect(exclusiveButton(page)).not.toHaveClass(/\bactive\b/);
+            const countB = await groupCount(page, 'exclusiveB');
+            await setGroup(page, 'exclusiveA');
+            await drawRectangle(page, 500, 150, 600, 250);
+            await expect.poll(() => rectangleCount(page, 'exclusiveA'), {message: 'group A rectangle to be added with the option off'}).toBe(1);
+            const areaA = await groupArea(page, 'exclusiveA');
+            await setGroup(page, 'exclusiveB');
+            await drawRectangle(page, 550, 200, 650, 300, 'union');
+            await expect.poll(() => groupCount(page, 'exclusiveB'), {message: 'group B shape to be added with the option off'}).toBe(countB + 1);
+            expect(await groupArea(page, 'exclusiveA')).toBe(areaA);
+            await setGroup(page);
         });
     });
 });
