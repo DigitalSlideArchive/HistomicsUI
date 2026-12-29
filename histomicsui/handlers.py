@@ -160,13 +160,13 @@ def process_annotations(event):  # noqa
 
     if not isinstance(data, list) or (
             hasattr(girder_large_image_annotation.utils, 'isGeoJSON') and
-            girder_large_image_annotation.utilsisGeoJSON(data)):
+            girder_large_image_annotation.utils.isGeoJSON(data)):
         data = [data]
     # Check some of the early elements to see if there are any girderIds
     # that need resolution.
     if 'uuid' in results:
         girderIds = [
-            element for annotation in data
+            element for annotation in data if isinstance(annotation, dict)
             for element in annotation.get('elements', [])[:100]
             if 'girderId' in element]
         if len(girderIds):

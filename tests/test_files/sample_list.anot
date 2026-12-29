@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Sample 1",
+    "elements": [{"type": "point", "center": [1033, 363, 0]}]
+  },
+  {
+    "name": "Sample 2",
+    "elements": [{"type": "point", "center": [1029, 408, 0]}]
+  }
+]
