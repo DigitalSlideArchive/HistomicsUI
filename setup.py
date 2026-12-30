@@ -46,7 +46,7 @@ setup(
         'girder-large-image-annotation>=1.37.0',
         'girder-slicer-cli-web[girder]>=1.4.0',
         'cachetools',
-        'orjson',
+        'meteorjson[orjson]',
     ],
     extras_require={
         'analysis': [],  # kept for backwards compatibility
