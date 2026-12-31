@@ -1,0 +1,12 @@
+[
+  {
+    "type": "Feature",
+    "geometry": {"type": "Point", "coordinates": [1033, 363]},
+    "properties": {}
+  },
+  {
+    "type": "Feature",
+    "geometry": {"type": "Point", "coordinates": [1029, 408]},
+    "properties": {}
+  }
+]
