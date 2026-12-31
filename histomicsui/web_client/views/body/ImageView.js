@@ -133,6 +133,7 @@ var ImageView = View.extend({
         this.listenTo(this.annotationSelector, 'h:deleteAnnotation', this._deleteAnnotation);
         this.listenTo(this.annotationSelector, 'h:annotationOpacity', this._setAnnotationOpacity);
         this.listenTo(this.annotationSelector, 'h:annotationFillOpacity', this._setAnnotationFillOpacity);
+        this.listenTo(this.annotationSelector, 'h:annotationLayerOpacity', this._setAnnotationLayerOpacity);
         this.listenTo(this.annotationSelector, 'h:redraw', this._redrawAnnotation);
         this.listenTo(this, 'h:highlightAnnotation', this._highlightAnnotationForInteractiveMode);
         this.listenTo(this, 'h:selectElementsByRegion', this._selectElementsByRegion);
@@ -1174,6 +1175,10 @@ var ImageView = View.extend({
         this.viewerWidget.setGlobalAnnotationFillOpacity(opacity);
     },
 
+    _setAnnotationLayerOpacity(annotationId, opacity) {
+        this.viewerWidget.setAnnotationOpacity(annotationId, opacity);
+    },
+
     _onKeyDown(evt) {
         /* Don't trigger keys if we are in an input field. */
         if (/^(input|textarea|select)$/.test((document.activeElement.tagName || '').toLowerCase())) {
@@ -1275,6 +1280,11 @@ var ImageView = View.extend({
             case 'group.next':
                 if (this.activeAnnotation) {
                     this.drawWidget.setToNextStyleGroup();
+                }
+                break;
+            case 'group.exclusive':
+                if (this.activeAnnotation) {
+                    this.drawWidget.toggleExclusiveGroups();
                 }
                 break;
             case 'draw.finish':
