@@ -8,8 +8,57 @@ executors:
       - image: mongo:4.4
         command: bash -c "mkdir /dev/shm/mongo && mongod --nojournal --dbpath=/dev/shm/mongo --noauth --bind_ip_all"
       - image: rabbitmq
+      - image: redis
     resource_class: large
 commands:
+  use_nvm:
+      description: "Use nvm"
+      parameters:
+        node:
+          type: string
+          default: v22
+      steps:
+        - run:
+            name: Use nvm
+            # see https://discuss.circleci.com/t/nvm-does-not-change-node-version-on-machine/28973/14
+            command: |
+              echo 'export NVM_DIR="/root/.nvm"' >> $BASH_ENV
+              echo '[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"' >> $BASH_ENV
+        - restore_cache:
+            name: Restore nvm cache
+            key: v1-nvm-cache-<< parameters.node >>
+        - run:
+            name: Switch node versions
+            command: |
+              nvm install << parameters.node >>
+              nvm alias default << parameters.node >>
+              NODE_DIR=$(dirname $(which node))
+              echo "export PATH=$NODE_DIR:\$PATH" >> $BASH_ENV
+        - run:
+            name: Check node versions
+            command: |
+              node --version
+              npm --version
+  build_client:
+    description: "Build HistomicsUI client"
+    steps:
+      - run:
+          name: Build client
+          command: |
+            pushd histomicsui/web_client
+            npm ci
+            npm run build
+            popd
+  install_playwright:
+    description: "Install playwright"
+    steps:
+      - run:
+          name: Install playwright with dependencies
+          command: |
+            pushd histomicsui/web_client
+            # We need this version for ubuntu 26.04 base
+            npx playwright install --with-deps
+            popd
   tox:
     description: "Run tox"
     parameters:
@@ -17,15 +66,16 @@ commands:
         type: string
     steps:
       - run:
-          name: Preinstall phantomjs to work around an npm permission issue
-          command: npm install -g phantomjs-prebuilt --unsafe-perm
-      - run:
           name: Run tests via tox
           # Piping through cat does less buffering of the output but can
           # consume the exit code
           command: PYTEST_ADDOPTS="--reruns=3" PYTEST_NUMPROCESSES=2 tox -e << parameters.env >> | cat; test ${PIPESTATUS[0]} -eq 0
   coverage:
     description: "Upload coverage"
+    parameters:
+      files:
+        type: string
+        default: .tox/coverage/py_coverage.xml,.tox/coverage/cobertura-coverage.xml
     steps:
       - run:
           name: Install Codecov client
@@ -35,13 +85,15 @@ commands:
       - run:
           name: Upload coverage
           # Retry as codecov can be flaky
-          command: for i in $(seq 1 10); do [ $i -gt 1 ] && echo "retrying $i" && sleep 5; ./codecov --disable search pycov gcov --file .tox/coverage/py_coverage.xml,.tox/coverage/cobertura-coverage.xml && s=0 && break || s=$?; done; (exit $s)
+          command: for i in $(seq 1 10); do [ $i -gt 1 ] && echo "retrying $i" && sleep 5; ./codecov --disable search pycov gcov --file << parameters.files >> && s=0 && break || s=$?; done; (exit $s)
 
 jobs:
   py311:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - tox:
           env: py311
       - coverage
@@ -49,6 +101,8 @@ jobs:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - tox:
           env: py312
       - coverage
@@ -56,6 +110,8 @@ jobs:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - tox:
           env: py313
       - coverage
@@ -63,6 +119,8 @@ jobs:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - tox:
           env: py314
       - coverage
@@ -70,13 +128,41 @@ jobs:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - tox:
           env: py315
       - coverage
+  web_client:
+    executor: toxandnode
+    environment:
+      CI: "true"
+      HEADLESS: "true"
+      GIRDER_CLIENT_TESTING_MONGO_URI: mongodb://localhost:27017
+      GIRDER_NOTIFICATION_REDIS_URL: redis://localhost:6379
+    steps:
+      - checkout
+      - use_nvm
+      - build_client
+      - install_playwright
+      - tox:
+          env: webtest
+      - coverage:
+          files: .tox/coverage/cobertura-coverage.xml
+      - store_artifacts:
+          path: histomicsui/web_client/test-results
+          destination: playwright-test-results
+          when: always
+      - store_artifacts:
+          path: histomicsui/web_client/playwright-report
+          destination: playwright-report
+          when: always
   noanalysis:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - tox:
           env: noanalysis
       - coverage
@@ -84,6 +170,7 @@ jobs:
     executor: toxandnode
     steps:
       - checkout
+      - use_nvm
       - tox:
           env: lint,lintclient
   release:
@@ -91,6 +178,8 @@ jobs:
       - image: girder/tox-and-node
     steps:
       - checkout
+      - use_nvm
+      - build_client
       - deploy:
           name: Run tests via tox
           # Piping through cat does less buffering of the output but can
@@ -150,6 +239,13 @@ workflows:
             branches:
               ignore:
                 - gh-pages
+      - web_client:
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore:
+                - gh-pages
       - release:
           requires:
             - py311
@@ -162,4 +258,6 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              only: master
+              only:
+                - master
+                - girder-5
